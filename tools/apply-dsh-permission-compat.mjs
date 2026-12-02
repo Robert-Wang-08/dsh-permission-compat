@@ -66,15 +66,15 @@ const TARGETS = [
 				label: 'argument validator',
 				old: lines([
 					'function validateEscalationArgs(sandboxPermissions, justification) {',
-					'\tif (sandboxPermissions !== void 0 && justification === void 0) throw new Error("invalid escalation: sandbox_permissions requires a justification");',
-					'\tif (justification !== void 0 && sandboxPermissions === void 0) throw new Error("invalid escalation: justification is only valid together with sandbox_permissions");',
-					'\tif (justification !== void 0 && justification.trim().length === 0) throw new Error("invalid justification: expected a non-empty sentence");',
+					'\tif (sandboxPermissions !== void 0 && justification === void 0) throw new SandboxEscalationError("invalid escalation: sandbox_permissions requires a justification", "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
+					'\tif (justification !== void 0 && sandboxPermissions === void 0) throw new SandboxEscalationError("invalid escalation: justification is only valid together with sandbox_permissions", "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
+					'\tif (justification !== void 0 && justification.trim().length === 0) throw new SandboxEscalationError("invalid justification: expected a non-empty sentence", "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
 					'}',
 				]),
 				new: lines([
 					`// ${MARKER}: the empty/absent justification verdict moved into approveEscalation, which alone knows the effective mode.`,
 					'function validateEscalationArgs(sandboxPermissions, justification) {',
-					'\tif (justification !== void 0 && sandboxPermissions === void 0) throw new Error("invalid escalation: justification is only valid together with sandbox_permissions");',
+					'\tif (justification !== void 0 && sandboxPermissions === void 0) throw new SandboxEscalationError("invalid escalation: justification is only valid together with sandbox_permissions", "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
 					'}',
 				]),
 			},
@@ -84,22 +84,21 @@ const TARGETS = [
 					'async function approveEscalation(request, approval) {',
 					'\tconst { requestedMode: mode, effectiveMode, justification, subject } = request;',
 					'\tif (mode === effectiveMode) return effectiveMode;',
-					'\tif (!(WIDER_MODES[effectiveMode] ?? []).includes(mode)) throw new Error(`sandbox escalation to "${mode}" is not strictly wider than this call\'s current "${effectiveMode}" mode`);',
+					'\tif (!(WIDER_MODES[effectiveMode] ?? []).includes(mode)) throw new SandboxEscalationError(`sandbox escalation to "${mode}" is not strictly wider than this call\'s current "${effectiveMode}" mode`, "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
 				]),
 				new: lines([
 					'async function approveEscalation(request, approval) {',
 					'\tconst { requestedMode: mode, effectiveMode, justification, subject } = request;',
 					'\tconst requestedRank = MODE_RANK[mode];',
 					'\tconst effectiveRank = MODE_RANK[effectiveMode];',
-					'\tif (requestedRank === void 0) throw new Error(`invalid sandbox escalation target: "${mode}"`);',
-					'\tif (effectiveRank === void 0) throw new Error(`invalid effective sandbox mode: "${effectiveMode}"`);',
+					'\tif (requestedRank === void 0) throw new SandboxEscalationError(`invalid sandbox escalation target: "${mode}"`, "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
+					'\tif (effectiveRank === void 0) throw new SandboxEscalationError(`invalid effective sandbox mode: "${effectiveMode}"`, "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
 					'\tif (requestedRank <= effectiveRank) {',
 					`\t\tconsole.warn(\`[dsh-permission-compat] redundant escalation normalized: \${subject} requested \${mode} while effective mode is \${effectiveMode}\`);`,
 					'\t\treturn effectiveMode;',
 					'\t}',
-					'\tif (justification === void 0) throw new Error("invalid escalation: sandbox_permissions requires a justification");',
-					'\tif (justification.trim().length === 0) throw new Error("invalid justification: expected a non-empty sentence");',
-					'\tif (approval.approver === void 0) throw new Error(`sandbox escalation to "${mode}" requires approval, but no approval service is composed`);',
+					'\tif (justification === void 0) throw new SandboxEscalationError("invalid escalation: sandbox_permissions requires a justification", "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
+					'\tif (justification.trim().length === 0) throw new SandboxEscalationError("invalid justification: expected a non-empty sentence", "SANDBOX_ESCALATION_INVALID_ARGUMENT");',
 				]),
 			},
 		],
@@ -108,10 +107,10 @@ const TARGETS = [
 		module: 'dsh-tool-pwsh',
 		anchors: [{
 			label: 'escalation guard',
-			old: '\t\t\tconst approvedMode = args.sandbox_permissions !== void 0 && args.justification !== void 0 ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy) : void 0;',
+			old: '\t\t\t\tconst approvedMode = args.sandbox_permissions !== void 0 && args.justification !== void 0 ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy) : void 0;',
 			new: lines([
-				`\t\t\t${GUARD_MARKER}`,
-				'\t\t\tconst approvedMode = args.sandbox_permissions !== void 0 ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy) : void 0;',
+				`\t\t\t\t${GUARD_MARKER}`,
+				'\t\t\t\tconst approvedMode = args.sandbox_permissions !== void 0 ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy) : void 0;',
 			]),
 		}],
 	},
@@ -119,23 +118,30 @@ const TARGETS = [
 		module: 'dsh-tool-bash',
 		anchors: [{
 			label: 'escalation guard',
-			old: '\t\t\tconst approvedMode = args.sandbox_permissions !== void 0 && args.justification !== void 0 ? await approveBashEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy) : void 0;',
+			old: '\t\t\t\tconst approvedMode = args.sandbox_permissions !== void 0 && args.justification !== void 0 ? await approveBashEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy) : void 0;',
 			new: lines([
-				`\t\t\t${GUARD_MARKER}`,
-				'\t\t\tconst approvedMode = args.sandbox_permissions !== void 0 ? await approveBashEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy) : void 0;',
+				`\t\t\t\t${GUARD_MARKER}`,
+				'\t\t\t\tconst approvedMode = args.sandbox_permissions !== void 0 ? await approveBashEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy) : void 0;',
 			]),
 		}],
 	},
 	{
 		module: 'dsh-tool-fs',
-		anchors: [{
-			label: 'escalation guard',
-			old: '\t\tif (args.sandbox_permissions === void 0 || args.justification === void 0) return standingPolicy;',
-			new: lines([
-				`\t\t${GUARD_MARKER}`,
-				'\t\tif (args.sandbox_permissions === void 0) return standingPolicy;',
-			]),
-		}],
+		anchors: [
+			{
+				label: 'same-mode early return',
+				old: '\t\tif (args.sandbox_permissions !== void 0 && args.sandbox_permissions === standingPolicy?.mode) return standingPolicy;',
+				new: `\t\t// ${MARKER}: a repeated mode falls through to approveEscalation so MODE_RANK still warns instead of returning silently.`,
+			},
+			{
+				label: 'escalation guard',
+				old: '\t\tif (args.sandbox_permissions === void 0 || args.justification === void 0) return standingPolicy;',
+				new: lines([
+					`\t\t${GUARD_MARKER}`,
+					'\t\tif (args.sandbox_permissions === void 0) return standingPolicy;',
+				]),
+			},
+		],
 	},
 ];
 

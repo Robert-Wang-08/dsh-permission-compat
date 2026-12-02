@@ -76,16 +76,16 @@ pwsh / bash / fs 三个工具族的提权判定收敛在 `@deepseek-ai/dsh-sandb
 | 空 justification 在哪抛 | `normalizeEscalationArgs` | `approveEscalation`（模式感知后才判） |
 | 工具层是否跳过提权 | 无守卫 | `args.justification !== void 0` 守卫会**静默降级**，必须一并改写 |
 
-因此现补丁改 **4 个文件、6 处锚点**：
+因此现补丁改 **4 个文件、7 处锚点**：
 
 | 文件 | 改动 |
 |---|---|
 | `dsh-sandbox/lib/index.js` | ① 新增 `MODE_RANK` 等级表；② `validateEscalationArgs` 只保留"只有 justification、没有 sandbox_permissions"的配对报错；③ `approveEscalation` 冗余声明归一化 + 真提权才校验理由 |
 | `dsh-tool-pwsh/lib/index.js` | 提权守卫改为只看 `sandbox_permissions`，空理由不再静默降级 |
 | `dsh-tool-bash/lib/index.js` | 同上 |
-| `dsh-tool-fs/lib/index.js` | `resolvePolicy` 守卫改为只看 `sandbox_permissions` |
+| `dsh-tool-fs/lib/index.js` | 去掉「请求模式等于常驻模式」的提前返回；`resolvePolicy` 守卫改为只看 `sandbox_permissions` |
 
-`0.2.0-rc.2` 在 `approveEscalation` 中新增了 `if (mode === effectiveMode) return effectiveMode;`（上游对"同级冗余"的部分实现）。补丁锚点已把该行纳入 `old` 并在替换时移除，统一交由 `MODE_RANK` 归一化接管，因此同级冗余声明仍会输出 `redundant escalation normalized` 诊断。0.1.5 系列（rc.2 / rc.3）请使用分支 `compat-dsh-0.1.5-rc2-rc3`。
+`0.2.0-rc.2` 在 `approveEscalation` 中新增了 `if (mode === effectiveMode) return effectiveMode;`（上游对"同级冗余"的部分实现）。`0.2.2-rc.5` 把校验失败从 `Error` 改成 `SandboxEscalationError`（参数问题为 `SANDBOX_ESCALATION_INVALID_ARGUMENT`），并在 `dsh-tool-fs` 的 `resolvePolicy` 对「请求模式等于常驻模式」提前返回。补丁锚点按该发布包重写：同级提前返回与 `approveEscalation` 开头的同级判断都交给 `MODE_RANK`，因此同级与更窄的冗余声明仍输出 `redundant escalation normalized`，缺 justification 的真提权仍报错而不是静默降级。抛出的错误保持 `SandboxEscalationError` 与官方错误码。bash/pwsh 守卫在 `0.2.2-rc.5` 多一层缩进，锚点已跟着改。0.1.5 系列（rc.2 / rc.3）请使用分支 `compat-dsh-0.1.5-rc2-rc3`。
 
 ## 行为契约（补丁后）
 
@@ -117,7 +117,7 @@ node tools\apply-dsh-permission-compat.mjs --revert
 
 ## 插件 0.2 版本
 
-`tools/install-dsh-plugins.mjs` 把 web profile 里的 dsh 插件钉到当前运行时兼容的版本（`dsh-subagent-claude-code` / `dsh-subagent-codex` / `dsh-subagent-acp` / `dsh-mcp-client` → `0.2.1-rc.5`，`dsh-chat-import` → `0.25.2`）。幂等：已满足即 `SKIP`；只处理该 profile 已声明的依赖，不向其它 profile 注入；`--profile <name>` 指定 profile（默认 `web`）。`tools/dsh-web-safe.ps1` 与 ynm3000 的 `apply-dsh-compat.ps1` / `update-dsh-compat.ps1` 都会调用它。`apply-dsh-subagent-diagnostic-compat.mjs` 在 0.2.1+ 若找不到已退役的 `dsh-subagent-in-process-driver` 会 `SKIP`（不再失败）。
+`tools/install-dsh-plugins.mjs` 把 web profile 里的 dsh 插件钉到当前运行时兼容的版本（`dsh-subagent-claude-code` / `dsh-subagent-codex` / `dsh-subagent-acp` / `dsh-mcp-client` → `0.2.2-rc.5`，`dsh-chat-import` → `0.25.2`）。幂等：已满足即 `SKIP`；只处理该 profile 已声明的依赖，不向其它 profile 注入；`--profile <name>` 指定 profile（默认 `web`）。`tools/dsh-web-safe.ps1` 与 ynm3000 的 `apply-dsh-compat.ps1` / `update-dsh-compat.ps1` 都会调用它。`apply-dsh-subagent-diagnostic-compat.mjs` 在 0.2.1+ 若找不到已退役的 `dsh-subagent-in-process-driver` 会 `SKIP`（不再失败）。
 
 ## 升级后重放
 
